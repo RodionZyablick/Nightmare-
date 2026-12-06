@@ -16,13 +16,21 @@ function reflection(x,y,cx,cy,sx,sy,turn){
  const u=x-cx,v=y-cy;
  return bell(u+turn*v,sx)*bell(v-turn*u,sy);
 }
+export function lidMotion(x,y,seam,s){
+ const e=s.lidAge??0,q=s.tremor??0;
+ if(q<.0001&&!(s.strain>.0001))return 0;
+ const from=y-seam,zone=bell(from,.087)*bell(x+.085,.59);
+ const phase=2*Math.PI*(6.25*e-.79*e*e)-2.7*x;
+ const edge=zone*q*(.031*Math.sin(phase)+.012*Math.sin(2*phase+.50));
+ const pull=(s.strain??0)*bell(from+.057,.118)*(.012*Math.sin(3.1*x)-.012)*(1-Math.min(.83,Math.abs(x)*.62));
+ return edge+pull;
+}
 export function eye(x,y,s,g,step,onlyLid=false,detail=1){
  const squeeze=s.strain??0,quiver=s.tremor??0;
- const wobble=quiver*(.016*Math.sin(s.t*47+x*5.2)+.011*Math.sin(s.t*74-x*4.4)+.012*Math.sin(s.t*31+x*7.8));
- const pull=squeeze*(.012*Math.sin(3.1*x)-.017)*(1-Math.abs(x)*.61);
- y+=wobble+pull;
  const flex=.033*s.gazeY*smooth(.23,.85,s.aperture);
- const a=Math.abs(x),[top,bottom]=eyelids(x,s.aperture,flex),up=y-top,low=bottom-y;
+ const a=Math.abs(x),[top,bottom]=eyelids(x,s.aperture,flex),seam=(top+bottom)*.5;
+ y+=lidMotion(x,y,seam,s);
+ const up=y-top,low=bottom-y;
  const surface=smooth(-step*.21,step*.49,Math.min(up,low,(1-a)*.69))*smooth(.016,.08,s.aperture);
  const inner=onlyLid||s.shut?0:surface;
  const arch=Math.max(0,1-a**1.65)**.74, edge=1-smooth(.80,1.102,a);
@@ -97,7 +105,8 @@ export function eye(x,y,s,g,step,onlyLid=false,detail=1){
  const shade=(1-lidShadow)*(1-.983*lashes)*(1-liner)*(1-.88*lowerInk);
  const blush=s.flash*bell(x-.12,.74)*bell(y+.035,1.03);
  const crease=squeeze*.14*bell(up+.113+.030*Math.cos(4*x),.022)*edge;
- const lum=clamp(lerp(skin,surround+optics,inner)*shade+crease*(1-inner)+silverTrace+blush*.56+s.flash*.22*inner*bell(r,.45));
+ const flutter=s.shut?quiver*.21*bell(y-seam+.017,Math.max(.012,step*.64))*bell(x+.095,.59):0;
+ const lum=clamp(lerp(skin,surround+optics,inner)*shade+(crease+flutter)*(1-inner)+silverTrace+blush*.56+s.flash*.22*inner*bell(r,.45));
  const warm=bell(x+.51,.34)*(.48+.52*bell(y+.30,.44));
  const spec=Math.max(optics*inner,.86*(lidGlint+waterline)*(1-inner))*shade;
  const bounceHue=bell(x-.49,.32);

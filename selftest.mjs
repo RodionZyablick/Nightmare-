@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {LIGHT_STEPS} from "./cells.mjs";
 import {render,portal} from './scene.mjs';
 import {eye,pupilRadius,eyelids,IRIS_RADIUS} from './eye.mjs';
-import {timeline,RUPTURE,FULL_FOREST,RECOIL,RETURN_END,SHUT} from './timeline.mjs';
+import {timeline,RUPTURE,CRACK_START,BURST_TIME,FULL_FOREST,RECOIL,RETURN_END,SHUT} from './timeline.mjs';
 import {prepareFracture,foregroundShard} from './fracture.mjs';
 const strip=/\x1b\[[0-?]*[ -/]*[@-~]/g;
 const rowMark=/\x1b\[\d+;1H/g;
@@ -19,7 +19,12 @@ assert(timeline(7.10).aperture<.05 && timeline(8.43).aperture>.97);
 assert(timeline(20.7).shut && timeline(21.95).shut);
 assert(pupilRadius(timeline(4.5))<pupilRadius(t0)*.80);
 assert(prepareFracture(timeline(8.58)).length>0);
-assert(timeline(9.03).flash>.85);
+assert(timeline(RUPTURE+.015).flash>.85);
+assert.equal(prepareFracture(timeline(CRACK_START+.01)).length,0);
+const drawn=t=>prepareFracture(timeline(t)).reduce((p,q)=>p+Math.sqrt(q.lengthSquared),0);
+const crackSteps=[8.56,8.72,8.91,9.03].map(drawn);
+assert(crackSteps.every((v,i)=>i===0||v>crackSteps[i-1]));
+assert(Math.abs((FULL_FOREST-RUPTURE)-BURST_TIME)<1e-10 && BURST_TIME>=.3 && BURST_TIME<=.5);
 assert(portal(0,0,timeline(RUPTURE-.0001))<0);
 assert(portal(0,0,timeline(9.18))>0);
 assert(portal(.60,0,timeline(9.93))<0);
@@ -107,7 +112,8 @@ function peak(wav,t0,t1){
  let peak=0;for(let i=44+Math.round(bodyTime(t0)*RATE)*4;i<44+Math.round(bodyTime(t1)*RATE)*4;i+=2)peak=Math.max(peak,Math.abs(wav.readInt16LE(i)));
  return peak/32767;
 }
-assert(peak(fx,9.06,9.19)>.15 && peak(fx,17.7,18.1)>.10 && peak(fx,3,6)===0);
+assert(peak(fx,RUPTURE+.002,RUPTURE+.055)>.115 && peak(fx,17.7,18.1)>.10 && peak(fx,3,6)===0);
+assert(peak(fx,9.40,9.61)<.003,'shatter audio has died before the forest');
 assert(peak(music,1,7)>.14 && peak(mix,0,22)<.85);
 assert(mix.equals(synthesizeTracks().mix));
 console.log('PASS: crescent, arch and water reflections, sharp recoil, saccades and split blinks, pupil mark, deterministic stereo music and effects');
@@ -118,8 +124,8 @@ const {synthesizePlayback}=await import('./audio.mjs');
 for(const [w,h] of [[48,15],[80,24],[160,45],[192,54]]){
  const first=renderPlayback(0,w,h), slit=renderPlayback(.85,w,h);
  const full=render(0,w,h);
- const mark=renderPlayback(1.12,w,h), hasRed=f=>f.glyphs.some((g,i)=>g&&[17,18].includes(Math.floor(f.colors[i]/LIGHT_STEPS)));
- assert(hasRed(mark)&&!hasRed(slit)&&!hasRed(renderPlayback(1.65,w,h)),'matching scar is a brief reveal');
+ const mark=renderPlayback(1.02,w,h), whites=f=>f.glyphs.filter((g,i)=>g&&Math.floor(f.colors[i]/LIGHT_STEPS)===9&&f.colors[i]%LIGHT_STEPS>=10).length;
+ assert(whites(mark)>Math.max(6,whites(renderPlayback(.65,w,h))*1.8),'the white protective cross appears clearly in the prologue');
  const amount=c=>c.glyphs.filter(g=>g).length;
  assert.equal(amount(first),0);
  assert(amount(slit)>0&&amount(slit)<amount(full)*.48);
@@ -174,7 +180,7 @@ for(const sec of [19.251,19.55,19.91,20.17,20.47,20.9,21.5,21.99]){
  assert.equal(eye(s.gazeX,s.gazeY,{...s},.7,.02,false,1).inner,0,'no iris leakage');
 }
 assert(timeline(19.55).tremor>.25 && timeline(21.50).tremor===0);
-assert(delta(render(19.63,192,54),render(19.66,192,54))>.002,'closed skin still moves visibly');
+assert(delta(render(19.36,192,54),render(19.39,192,54))>.006,'closed skin still moves visibly');
 const late=timeline(18.42),makeup=Array.from({length:30},(_,i)=>{
  const x=.51+i*.013,[,y]=eyelids(x,late.aperture);
  return eye(x,y+.07,late,.6,.015).lowerInk;
@@ -183,3 +189,25 @@ assert(makeup.some(v=>v>.26),'liner is painted below the lid');
 const sigilFrame=render(18.26,160,45);
 assert(sigilFrame.glyphs.some((g,i)=>g&&[17,18].includes(Math.floor(sigilFrame.colors[i]/LIGHT_STEPS))),'red seal survives the cross reflection');
 console.log('PASS: closed lids tremble without reopening; under-eye makeup stays outside the iris.');
+
+const {gothicCross}=await import('./cross.mjs');
+assert(gothicCross(.065,-.225,.025).form>.9 && gothicCross(.16,.20,.025).form<.4);
+assert(gothicCross(0,.64,.025).ink>.70 && gothicCross(.13,.65,.025).shine>.65);
+assert(delta(render(RUPTURE-.04,192,54),render(RUPTURE+.14,192,54))>.025,'shard field kicks in within a few frames');
+console.log('PASS: white carved cross, progressive hairline and a 0.42 second shatter-to-forest cut.');
+const {introTiming}=await import('./timeline.mjs'), {lidMotion}=await import('./eye.mjs');
+for(let i=0;i<2200;i++){
+ const frame=introTiming(i/1000);
+ assert(!(frame.cross>0&&frame.open>0),'white silhouette must never overlap the opening lid');
+}
+assert.deepEqual(introTiming(1.22),{cross:0,open:0});
+assert(introTiming(1.015).cross>.98 && introTiming(1.40).open>0);
+for(const d of [.12,.21,.6,1.12]){
+ const t=timeline(SHUT+d);
+ assert(Math.abs(lidMotion(-.17,.34,-.046,t))<.0004,'cheek stays still');
+ assert(eye(0,.00,t,.5,.022).inner===0);
+}
+assert(timeline(SHUT+.17).tremor>timeline(SHUT+.58).tremor &&
+ timeline(SHUT+.58).tremor>timeline(SHUT+1.12).tremor &&
+ timeline(SHUT+1.57).tremor===0);
+console.log('PASS: no intro-cross overlap and three damping pulses local to the fully shut lid.');

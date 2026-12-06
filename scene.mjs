@@ -1,9 +1,10 @@
 import {Cells} from './cells.mjs';
 import {clamp,hash,lerp,smooth} from './field.mjs';
-import {timeline,RUPTURE,RECOIL,FULL_FOREST,RETURN_END,PROLOGUE,playbackPosition,sceneTime} from './timeline.mjs';
+import {timeline,RUPTURE,CRACK_START,RECOIL,FULL_FOREST,RETURN_END,PROLOGUE,playbackPosition,sceneTime,introTiming} from './timeline.mjs';
 import {eye,eyelids,pupilRadius} from './eye.mjs';
-import {engraving,brandScar,groveView,grovePixel} from './grove.mjs';
+import {engraving,groveView,grovePixel} from './grove.mjs';
 import {crack,prepareFracture,paintFragments} from './fracture.mjs';
+import {gothicCross} from './cross.mjs';
 
 const vertices=[[-1.02,-.26],[-.66,-.56],[-.71,-.99],[.03,-.61],[.62,-.82],[.92,.12],[1.00,.45],[.42,.92],[.04,.58],[-.38,.87],[-.68,.70]];
 function shape(x,y){
@@ -21,8 +22,8 @@ function apertureDistance(x,y,s,scale){
  return shape((x-s.gazeX)/scale,(y-s.gazeY)*1.024/(scale*(s.yFit??1)))*scale;
 }
 export function portal(x,y,s){
- const open=smooth(RUPTURE,RUPTURE+.095,s.t);
- return apertureDistance(x,y,s,open*(pupilRadius(s)+.168*smooth(RUPTURE+.025,9.53,s.t)));
+ const open=smooth(RUPTURE,RUPTURE+.060,s.t);
+ return apertureDistance(x,y,s,open*(pupilRadius(s)+.172*smooth(RUPTURE+.030,FULL_FOREST-.045,s.t)));
 }
 export function render(seconds,w,h){return renderShot(timeline(seconds),w,h);}
 export function renderPlayback(seconds,w,h){
@@ -34,16 +35,17 @@ export function renderPlayback(seconds,w,h){
   return renderShot(shot,w,h);
  }
  const t=offset, s=timeline(0);
- const spread=smooth(.22,1.26,t), open=smooth(1.18,1.88,t);
+ const spread=smooth(.22,1.26,t),{open,cross}=introTiming(t);
  s.aperture=lerp(.033,s.aperture,open);
  s.closing=1-open;
- return renderShot(s,w,h,{spread,open,t,light:smooth(.64,2.05,t),handoff:smooth(1.82,2.12,t)});
+ return renderShot(s,w,h,{spread,open,cross,t,light:smooth(.64,2.05,t),handoff:smooth(1.82,2.12,t)});
 }
 function renderShot(s,w,h,intro){
  const c=new Cells(w,h);
  if(intro&&intro.spread===0||s.darkness===0||s.fadeIn===0)return c;
  const entering=s.t>=RUPTURE&&s.t<FULL_FOREST,inside=s.t>=FULL_FOREST&&s.t<RECOIL,returning=s.t>=RECOIL&&s.t<RETURN_END;
- const grove=entering||inside||returning?groveView(c,s):null;
+ const worldOffset=(10.57-FULL_FOREST)*smooth(RUPTURE,FULL_FOREST,s.t)*(1-smooth(FULL_FOREST,11.30,s.t));
+ const grove=entering||inside||returning?groveView(c,worldOffset>0?{...s,t:s.t+worldOffset}:s):null;
  const z=returning?1+Math.max(13,c.halfY*7.5)*(1-s.pullback)**2.12:(s.t<FULL_FOREST?s.zoom:1);
  const aspect=w/(2*h),xScale=1.095+.017*smooth(1.28,1.88,aspect),yScale=1+.30*smooth(1.20,1.83,aspect);
  s.yFit=yScale;
@@ -51,6 +53,8 @@ function renderShot(s,w,h,intro){
  const oy=s.gazeY*(1-1/z)+.008*s.shake*Math.sin(s.t*83+.4);
  const footprint=Math.min(.082,Math.max(c.step,c.stepY*.58))/z;
  const fracture=s.cracked?prepareFracture(s):null;
+ const protective=intro?0:smooth(8.00,8.30,s.t)*(1-smooth(RUPTURE-.014,RUPTURE+.005,s.t));
+ const shiver=.86+.055*Math.sin(s.t*41)+.045*Math.sin(s.t*69+1.1);
  for(let row=0;row<h;row++){
   const y=(row+.5)*c.stepY-c.halfY;
   for(let col=0;col<w;col++){
@@ -60,12 +64,21 @@ function renderShot(s,w,h,intro){
    let e=inside?null:eye(u,v,s,grain,footprint,false,c.detail);
    if(entering){
     const q=portal(u,v,s);
-    mix=Math.max(smooth(-footprint*.34,footprint*.56,q),smooth(10.46,FULL_FOREST,s.t));
-    rim=(1-smooth(footprint*.29,.009+footprint*.48,Math.abs(q)))*smooth(RUPTURE,9.15,s.t)*(1-smooth(10.27,FULL_FOREST,s.t));
+    mix=Math.max(smooth(-footprint*.34,footprint*.56,q),smooth(FULL_FOREST-.059,FULL_FOREST,s.t));
+    rim=(1-smooth(footprint*.29,.009+footprint*.48,Math.abs(q)))*smooth(RUPTURE,RUPTURE+.063,s.t)*(1-smooth(FULL_FOREST-.12,FULL_FOREST,s.t));
    }
    if(returning){
     const hole=apertureDistance(u,v,s,.481-.145*s.pullback);
     mix=smooth(-footprint*.38,footprint*.55,hole)*(1-smooth(17.85,RETURN_END,s.t));
+   }
+   if(protective>.008&&e?.pupilHole>.16){
+    const gx=(u-s.gazeX-.023)/.172,gy=((v-s.gazeY)/yScale+.025)/.222;
+    const cros=gothicCross(gx,gy,footprint/.175,c.detail>.50);
+    const power=cros.form*protective*e.pupilHole*shiver;
+    if(power>.021){
+     const pale=cros.shine*power;
+     e={...e,lum:Math.max(e.lum*(1-.57*cros.ink*power),pale),hue:'ivory',mat:'masonry',wash:Math.max(e.wash,.23*pale)};
+    }
    }
    if(fracture&&mix<.98&&e?.inner>.42) e=crack(e,u,v,footprint,mix,fracture,s);
    let result=e;
@@ -114,11 +127,16 @@ function renderShot(s,w,h,intro){
     const lamp=lerp(intro.light*(.10+.24*spill+.64*intro.open),1,intro.handoff);
     result={...result,lum:result.lum*lamp+glint,wash:(result.wash??0)*lamp+glint*.30,
       hue:glint>.11?'lavender':result.hue,glyph:glint>.19?(grain>.52?'1':'.'):result.glyph};
-    if(Math.abs(u-.038)<.095&&Math.abs(v+.058)<.092){
-     const beat=smooth(.88,1.06,intro.t)*(1-smooth(1.29,1.55,intro.t));
-     const scar=beat*brandScar((u-.021)/1.35,(v+.069)/1.23,Math.max(.012,footprint*.57));
-     if(scar>.08)result={lum:Math.max(result.lum*.65,.67*scar),wash:.31*scar,
-        hue:scar>.63?'sealhot':'seal',mat:'masonry',glyph:scar>.63?'/':undefined};
+    const white=intro.cross;
+    if(white>.006){
+     const crossing=gothicCross((u-.032)/.255,(v/yScale+.049)/.365,footprint/.255);
+     const revealCross=smooth(head-.24,head+.12,u)*.32+.68;
+     const power=white*crossing.form*revealCross;
+     if(power>.025){
+      const bright=crossing.shine*power;
+      result={lum:Math.max(result.lum*(1-.81*crossing.ink*power),bright),
+       wash:Math.max(result.wash,bright*.38),hue:'ivory',mat:'masonry'};
+     }
     }
    }
    const hot=s.flash>.74&&result.lum>.50&&mix<.4;

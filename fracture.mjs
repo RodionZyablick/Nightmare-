@@ -1,7 +1,7 @@
 import { eye,pupilRadius } from './eye.mjs';
 import { clamp, hash, lerp, smooth, TAU } from './field.mjs';
 
-import {RUPTURE} from './timeline.mjs';
+import {RUPTURE,CRACK_START,BURST_TIME} from './timeline.mjs';
 
 const point = (angle, radius) => [Math.cos(angle) * radius, Math.sin(angle) * radius];
 const count=13;
@@ -30,7 +30,7 @@ const rays=joints.map(({angle,rim,outer},id)=>{
 });
 export function prepareFracture(state) {
   const center = [state.gazeX,state.gazeY];
-  const speed=.42*smooth(8.53,8.59,state.t)+.58*smooth(8.60,RUPTURE-.012,state.t), size=.91;
+  const speed=smooth(CRACK_START,RUPTURE-.014,state.t), size=.91;
   const segments = [];
   for (const ray of rays) {
     const { id, angle, length, origin, elbow, wrist } = ray;
@@ -108,11 +108,11 @@ function projected(fragment, state, zoom, offsetX, offsetY, xScale=1, yScale=1) 
   const age = state.t - fragment.late;
   if (age <= 0) return null;
   const cx=state.gazeX,cy=state.gazeY,size=pupilRadius(state)*2.33;
-  const travel=fragment.front?.61:(fragment.flight*.72+.22);
-  const [vx,vy]=point(fragment.angle,travel*(age*1.16+age*age*.58));
+  const travel=fragment.front?1.04:(fragment.flight*.91+.37);
+  const [vx,vy]=point(fragment.angle,travel*(age*1.80+age*age*1.91));
   const x=cx+(fragment.start[0]+vx+(fragment.front?.16*age*age:0))*size;
   const y=cy+(fragment.start[1]+vy+.043*age*age)*size/1.04;
-  const z=1-(fragment.front?1.83:.48+fragment.depth*.37)*age;
+  const z=1-(fragment.front?3.05:1.58+fragment.depth*.75)*age;
   if (z <= .18) return null;
   const theta = age * fragment.spin;
   const tilt = age * (2.7 + fragment.depth * 3) * Math.sign(fragment.spin);
@@ -197,7 +197,7 @@ export function paintFragments(cells, state, zoom, offsetX, offsetY,xScale=1,ySc
     triangle(cells, state, shard, a, b, c, u, v, w);
     triangle(cells, state, shard, a, c, d, u, w, q);
     const glint=(1.20+shard.fragment.depth*.13)*(shard.fragment.chip?.79:1)*smooth(.003,.044,shard.age)
-       *(1-.43*smooth(9.77,10.46,state.t));
+       *(1-.43*smooth(RUPTURE+BURST_TIME*.54,RUPTURE+BURST_TIME,state.t));
     if(glint>.35){
       stroke(cells,a,b,glint);stroke(cells,b,c,glint*.97);
       stroke(cells,c,d,glint*.94);stroke(cells,d,a,glint*.95);

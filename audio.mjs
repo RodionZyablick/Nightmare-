@@ -24,9 +24,10 @@ const MOTIF=[
 ].map(([start,n,gain])=>({start,f:midi(n),gain}));
 const voicesKind=new Set(['moan','whimper','wail','sigh']);
 const CUES=[
- {at:8.64,len:.16,kind:'micro',gain:.042,pan:-.22},
- {at:RUPTURE,len:.72,kind:'crack',gain:.23,pan:.11},
- {at:9.14,len:.64,kind:'trail',gain:.093,pan:-.35},
+ {at:8.43,len:.59,kind:'stress',gain:.067,pan:-.24},
+ {at:RUPTURE,len:.16,kind:'burst',gain:.32,pan:.06},
+ {at:RUPTURE+.034,len:.293,kind:'spray',gain:.16,pan:-.50},
+ {at:RUPTURE+.049,len:.250,kind:'spray',gain:.11,pan:.59},
  {at:13.90,len:1.17,kind:'water',gain:.054,pan:.31},
  {at:POND_FLASH,len:.42,kind:'seal',gain:.146,pan:.08},
  {at:15.90,len:1.48,kind:'bubbles',gain:.15,pan:-.20},
@@ -66,9 +67,25 @@ function effect(kind,t,len,n,mid,low){
  const hit=smooth(0,.004,t), tail=1-smooth(len*.68,len,t);
  const h=mid-low,b=n-mid;
  switch(kind){
-  case 'crack': return hit*tail*(Math.exp(-t*58)*.74*b+.40*Math.exp(-t*16)*h
-     +.64*Math.exp(-t*10)*sin(92-35*t,t)+Math.exp(-t*17)*.21*sin(1040-190*t,t));
-  case 'micro': return hit*tail*Math.exp(-t*34)*(.6*h+.22*sin(1635-475*t,t));
+  case 'stress': {
+   let grains=0;
+   for(const [a,span] of [[.047,.052],[.177,.064],[.261,.035],[.35,.057],[.44,.034],[.514,.051]]){
+    const d=t-a;
+    if(d>=0&&d<span)grains+=strip(d,0,.003,span*.37,span)*(.25*b+.49*h+.26*sin(1207-430*d,d));
+   }
+   return (grains+.10*tail*sin(480+57*t,t)*Math.sin(Math.PI*t/len)**2)*1.28;
+  }
+  case 'burst': {
+   const snap=hit*(1-smooth(.034,len,t));
+   const ticks=hit*.96*Math.exp(-t*127)*b+.46*Math.exp(-Math.max(0,t-.016)*165)*smooth(.015,.017,t)*h;
+   const body=hit*Math.exp(-t*27)*(.43*sin(157-540*t,t)+.55*low);
+   const silver=hit*Math.exp(-t*37)*(.32*sin(1627-525*t,t)+.29*sin(2137-900*t,t));
+   return snap*(ticks+body+silver);
+  }
+  case 'spray': {
+   const groups=.39+.61*Math.sin(Math.PI*(t*42+Math.sin(t*13)))**6;
+   return hit*tail*groups*(.35*b+.38*h+.22*sin(2286-1450*t,t))*Math.exp(-t*7);
+  }
   case 'bubbles':{
    let s=0;
    for(const [at,f,d] of [[.005,99,.24],[.130,145,.29],[.300,91,.31],[.452,187,.19],[.515,101,.28],[.613,127,.20],[.811,79,.42],[1.06,110,.29],[1.21,87,.24]]){

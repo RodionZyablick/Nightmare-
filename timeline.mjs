@@ -21,7 +21,7 @@ export function playbackPosition(seconds){
  const after=t-FIRST_PASS, turn=Math.floor(after/BODY_RUNTIME);
  return {cycle:1+turn,offset:PROLOGUE+after-turn*BODY_RUNTIME};
 }
-export const RUPTURE=272/30, RECOIL=17.69, FULL_FOREST=317/30, RETURN_END=17.94, SHUT=19.25;
+export const RUPTURE=272/30, BURST_TIME=.42, CRACK_START=8.33, RECOIL=17.69, FULL_FOREST=RUPTURE+BURST_TIME, RETURN_END=17.94, SHUT=19.25;
 function beat(t,a,b,c,d){return smooth(a,b,t)*(1-smooth(c,d,t));}
 const g=[
  [0,.015,.015,.330],[.27,.09,-.10,.357],[.56,.125,-.045,.354],[.82,-.10,-.06,.332],
@@ -55,6 +55,16 @@ function startled(t){
  const k=1-(1-clamp((t-a[0])/(b[0]-a[0])))**2.3;
  return a.slice(1).map((v,j)=>v+k*(b[j+1]-v));
 }
+export function introTiming(t){
+ // There is a deliberate 0.06 s interval with neither the cross nor a visible opening.
+ return {cross:smooth(.68,.96,t)*(1-smooth(1.045,1.190,t)),open:smooth(1.250,1.875,t)};
+}
+export function closedLidTiming(t){
+ const elapsed=t-SHUT;
+ const pulse=(a,b,c,d)=>beat(elapsed,a,b,c,d);
+ const tremor=.88*pulse(-.018,.10,.19,.48)+.58*pulse(.45,.56,.68,.99)+.34*pulse(.98,1.09,1.21,1.52);
+ return {elapsed,tremor};
+}
 export function timeline(seconds){
  const t=((seconds%DURATION)+DURATION)%DURATION;
  const earlyClose=Math.max(beat(t,2.52,2.73,2.76,3.0),beat(t,6.34,6.72,7.88,8.34));
@@ -65,19 +75,18 @@ export function timeline(seconds){
  const closeHold=smooth(SHUT-.174,SHUT,t);
  const closing=Math.max(earlyClose,blink1,blink2,closeHold);
  const shut=closeHold>=.99999;
- const tremor=beat(t,SHUT-.047,SHUT+.082,SHUT+.18,SHUT+1.89)*
-  (.66+.18*Math.sin(t*11.3)+.10*Math.sin(t*23.1));
+ const {elapsed:lidAge,tremor}=closedLidTiming(t);
  const darkness=1-smooth(21.40,21.98,t);
  const gaze0=gaze(t), startledGaze=startled(t), [gx,gy,pupil]=startledGaze??gaze0;
  const shake=stress*(1-smooth(18.92,19.23,t));
  const gazeX=gx+.008*shake*Math.sin(67*t),gazeY=gy+.011*shake*Math.sin(91*t+.6);
- const pre=.31*smooth(8.54,9.06,t)+.28*smooth(9.06,9.25,t)+.60*smooth(9.25,10.0,t);
- const push=smooth(10.01,FULL_FOREST,t);
- const zoom=(1+pre)*Math.exp(1.63*push);
+ const pre=.22*smooth(CRACK_START,RUPTURE,t);
+ const burst=smooth(RUPTURE+.017,FULL_FOREST-.027,t);
+ const zoom=(1+pre)*Math.exp(1.91*burst);
  const pullback=smooth(RECOIL,RECOIL+.217,t);
  const flash=.35*beat(t,5.88,6.00,6.06,6.16)+.30*beat(t,8.56,8.64,8.69,8.79)
-   +.94*beat(t,8.985,9.029,9.055,9.121);
+   +.94*beat(t,RUPTURE-.022,RUPTURE+.006,RUPTURE+.035,RUPTURE+.092);
  const mark=beat(t,17.88,18.005,19.08,19.235);
- return {t,closing,stress,mark,strain,shut,tremor,darkness,aperture:.033+(1-closing)*(.975+.11*smooth(8.24,8.54,t)*(1-smooth(10.1,10.55,t))+.30*stress),
-  gazeX,gazeY,pupil,zoom,pullback,flash,shake,cracked:t>=8.53&&t<FULL_FOREST};
+ return {t,closing,stress,mark,strain,shut,tremor,lidAge,darkness,aperture:.033+(1-closing)*(.975+.11*smooth(8.24,8.54,t)*(1-smooth(10.1,10.55,t))+.30*stress),
+  gazeX,gazeY,pupil,zoom,pullback,flash,shake,cracked:t>=CRACK_START&&t<FULL_FOREST};
 }
