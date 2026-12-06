@@ -16,7 +16,7 @@ const scan=Array.from({length:130},(_,n)=>{
 assert(scan.filter(v=>v.mat==='lashMask'&&v.lum<.08).length>30);
 assert(scan.filter(v=>v.lum>.40).length>30);
 assert(timeline(7.10).aperture<.05 && timeline(8.43).aperture>.97);
-assert(timeline(20.7).aperture<.05 && timeline(21.95).aperture>.97);
+assert(timeline(20.7).shut && timeline(21.95).shut);
 assert(pupilRadius(timeline(4.5))<pupilRadius(t0)*.80);
 assert(prepareFracture(timeline(8.58)).length>0);
 assert(timeline(9.03).flash>.85);
@@ -40,7 +40,7 @@ for(const [w,h] of [[48,15],[80,24],[160,45],[192,54],[144,128],[240,30],[246,67
  }
  assert.deepEqual(first.glyphs,render(22,w,h).glyphs);
  assert.deepEqual(first.colors,render(22,w,h).colors);
- for(const t of [FULL_FOREST,RECOIL,RETURN_END,SHUT,22]){
+ for(const t of [FULL_FOREST,RECOIL,RETURN_END,SHUT]){
   const a=render(t-.0001,w,h),b=render(t+.0001,w,h);
   assert(delta(a,b)<.09,'unexpected hard cut at '+t);
  }
@@ -125,7 +125,8 @@ for(const [w,h] of [[48,15],[80,24],[160,45],[192,54]]){
  assert(amount(slit)>0&&amount(slit)<amount(full)*.48);
  assert(delta(renderPlayback(2.17,w,h),full)<.006,'prologue flows into original opening');
  assert.equal(renderPlayback(PROLOGUE,w,h).ansi(),full.ansi());
- assert.equal(renderPlayback(FIRST_PASS,w,h).ansi(),full.ansi());
+ assert.equal(amount(renderPlayback(FIRST_PASS,w,h)),0);
+ assert.equal(renderPlayback(FIRST_PASS+.40,w,h).ansi(),render(.40,w,h).ansi());
  assert.equal(renderPlayback(FIRST_PASS+2.72,w,h).ansi(),render(2.72,w,h).ansi());
  assert(delta(renderPlayback(FIRST_PASS-.0001,w,h),renderPlayback(FIRST_PASS+.0001,w,h))<.09);
 }
@@ -137,7 +138,7 @@ for(const [k,base] of Object.entries({mix,music,fx})){
  assert(intro[k].subarray(44+introSamples).equals(base.subarray(44)),'original waveform must be unchanged');
 }
 assert(peak(intro.mix,0,.25)===0&&peak(intro.mix,.5,2.1)>.045&&peak(intro.mix,2.19,2.20)<.001);
-console.log('PASS: once-only prologue, black-to-lid-to-open progression, original loop, preserved main-scene audio and quiet stereo opening');
+console.log('PASS: once-only prologue, black-to-lid-to-open progression, fade to black with closed lid, seamless restart and preserved audio');
 
 const {pondState,pondGeometry,pondPixel,pondRipple,SURGE_START,LIGHTNING,SINK,WATER_CUT}=await import('./pond.mjs');
 assert(pondGeometry(15.94).strokes.length===0,'no figure before the surge');
@@ -166,3 +167,19 @@ assert(peak(fx,16.66,17.09)>.050,'distant simulated voices audible');
 assert(peak(fx,17.33,17.65)>.065,'layered wail and undertow audible');
 assert(peak(mix,15.89,17.71)<.38,'no sharp volume spike');
 console.log('PASS: seven disembodied hands, broken fingers, muddy flare, runoff, staggered emergence and submersion, distant original voices.');
+
+for(const sec of [19.251,19.55,19.91,20.17,20.47,20.9,21.5,21.99]){
+ const s=timeline(sec);
+ assert(s.shut&&s.aperture<.05,'held shut eye must not reopen');
+ assert.equal(eye(s.gazeX,s.gazeY,{...s},.7,.02,false,1).inner,0,'no iris leakage');
+}
+assert(timeline(19.55).tremor>.25 && timeline(21.50).tremor===0);
+assert(delta(render(19.63,192,54),render(19.66,192,54))>.002,'closed skin still moves visibly');
+const late=timeline(18.42),makeup=Array.from({length:30},(_,i)=>{
+ const x=.51+i*.013,[,y]=eyelids(x,late.aperture);
+ return eye(x,y+.07,late,.6,.015).lowerInk;
+});
+assert(makeup.some(v=>v>.26),'liner is painted below the lid');
+const sigilFrame=render(18.26,160,45);
+assert(sigilFrame.glyphs.some((g,i)=>g&&[17,18].includes(Math.floor(sigilFrame.colors[i]/LIGHT_STEPS))),'red seal survives the cross reflection');
+console.log('PASS: closed lids tremble without reopening; under-eye makeup stays outside the iris.');

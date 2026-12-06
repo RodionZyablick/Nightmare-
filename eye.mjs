@@ -17,10 +17,14 @@ function reflection(x,y,cx,cy,sx,sy,turn){
  return bell(u+turn*v,sx)*bell(v-turn*u,sy);
 }
 export function eye(x,y,s,g,step,onlyLid=false,detail=1){
+ const squeeze=s.strain??0,quiver=s.tremor??0;
+ const wobble=quiver*(.016*Math.sin(s.t*47+x*5.2)+.011*Math.sin(s.t*74-x*4.4)+.012*Math.sin(s.t*31+x*7.8));
+ const pull=squeeze*(.012*Math.sin(3.1*x)-.017)*(1-Math.abs(x)*.61);
+ y+=wobble+pull;
  const flex=.033*s.gazeY*smooth(.23,.85,s.aperture);
  const a=Math.abs(x),[top,bottom]=eyelids(x,s.aperture,flex),up=y-top,low=bottom-y;
  const surface=smooth(-step*.21,step*.49,Math.min(up,low,(1-a)*.69))*smooth(.016,.08,s.aperture);
- const inner=onlyLid?0:surface;
+ const inner=onlyLid||s.shut?0:surface;
  const arch=Math.max(0,1-a**1.65)**.74, edge=1-smooth(.80,1.102,a);
  const open=smooth(.11,.84,s.aperture);
  const key=bell(x+.31,.66), silverSide=bell(x+.46,.25), bounce=bell(x-.48,.34);
@@ -75,9 +79,25 @@ export function eye(x,y,s,g,step,onlyLid=false,detail=1){
  const pointX=.99, [tipY]=eyelids(pointX,s.aperture,flex);
  const tail=1-smooth(.010,.029,Math.abs(y-(tipY-(x-pointX)*.49-.032)));
  const liner=.67*tail*smooth(.83,.915,x)*(1-smooth(1.048,1.135,x))*(.65+.35*open)*(1-inner);
- const shade=(1-lidShadow)*(1-.983*lashes)*(1-liner);
+ let lowerInk=0, silverTrace=0;
+ const styleLift=.72+.28*open;
+ if(s.t>17.93&&a>.21&&a<1.115&&y>bottom-.013){
+  const mix=smooth(17.93,18.04,s.t);
+  // Split tapered lines live on the skin, where the purple wash is, not inside the eye.
+  const along=x>=0?(x-.438):(a-.495);
+  const path=.026+.052*smooth(.0,.26,along)-.035*smooth(.28,.60,along);
+  const outer=1-smooth(.85,1.08,a),ramp=smooth(-.016,.11,along)*outer;
+  const main=bell((y-bottom)-path,Math.max(.010,step*.47))*ramp;
+  const curve=ramp*smooth(.085,.23,along)*(1-smooth(.31,.55,along));
+  const split=bell((y-bottom)-path-.050-.095*Math.max(0,.30-along),Math.max(.009,step*.33))*curve;
+  const drip=x>=0?stroke(x,y,.69,bottom+.091,.13,.117,.022):stroke(x,y,-.73,bottom+.097,-.073,.082,.019);
+  lowerInk=mix*styleLift*clamp(.82*main+.77*split+.73*drip);
+  silverTrace=mix*styleLift*.11*bell((y-bottom)-path-.022,Math.max(.009,step*.32))*ramp;
+ }
+ const shade=(1-lidShadow)*(1-.983*lashes)*(1-liner)*(1-.88*lowerInk);
  const blush=s.flash*bell(x-.12,.74)*bell(y+.035,1.03);
- const lum=clamp(lerp(skin,surround+optics,inner)*shade + blush*.56+s.flash*.22*inner*bell(r,.45));
+ const crease=squeeze*.14*bell(up+.113+.030*Math.cos(4*x),.022)*edge;
+ const lum=clamp(lerp(skin,surround+optics,inner)*shade+crease*(1-inner)+silverTrace+blush*.56+s.flash*.22*inner*bell(r,.45));
  const warm=bell(x+.51,.34)*(.48+.52*bell(y+.30,.44));
  const spec=Math.max(optics*inner,.86*(lidGlint+waterline)*(1-inner))*shade;
  const bounceHue=bell(x-.49,.32);
@@ -86,6 +106,6 @@ export function eye(x,y,s,g,step,onlyLid=false,detail=1){
       (warm>.57?'ivory':bounceHue>.66?'lavender':'pearl');
  const wash=clamp((.48*skin*(1-inner)+(.23*surround+.18*surround*smooth(.19,.36,surround))*inner+.38*spec)*shade+blush*.57);
  const glyph=spec>.80?(g>.5?'0':'@'):undefined;
- return {inner,pupilHole:(1-smooth(pr-.017,pr+.012,r))*inner,irisMask:mask,lum,wash,spec,hue,glyph,
+ return {inner,lowerInk,pupilHole:(1-smooth(pr-.017,pr+.012,r))*inner,irisMask:mask,lum,wash,spec,hue,glyph,
   mat:lashes>.71&&s.flash<.5?'lashMask':lum>.24?'digits':'skin'};
 }

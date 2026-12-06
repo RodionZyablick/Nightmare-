@@ -26,8 +26,13 @@ export function portal(x,y,s){
 }
 export function render(seconds,w,h){return renderShot(timeline(seconds),w,h);}
 export function renderPlayback(seconds,w,h){
- const {offset}=playbackPosition(seconds);
- if(offset>=PROLOGUE)return render(sceneTime(offset-PROLOGUE),w,h);
+ const {offset,cycle}=playbackPosition(seconds);
+ if(offset>=PROLOGUE){
+  const running=offset-PROLOGUE;
+  const shot=timeline(sceneTime(running));
+  if(cycle>0&&running<.29)shot.fadeIn=smooth(0,.29,running);
+  return renderShot(shot,w,h);
+ }
  const t=offset, s=timeline(0);
  const spread=smooth(.22,1.26,t), open=smooth(1.18,1.88,t);
  s.aperture=lerp(.033,s.aperture,open);
@@ -36,7 +41,7 @@ export function renderPlayback(seconds,w,h){
 }
 function renderShot(s,w,h,intro){
  const c=new Cells(w,h);
- if(intro&&intro.spread===0)return c;
+ if(intro&&intro.spread===0||s.darkness===0||s.fadeIn===0)return c;
  const entering=s.t>=RUPTURE&&s.t<FULL_FOREST,inside=s.t>=FULL_FOREST&&s.t<RECOIL,returning=s.t>=RECOIL&&s.t<RETURN_END;
  const grove=entering||inside||returning?groveView(c,s):null;
  const z=returning?1+Math.max(13,c.halfY*7.5)*(1-s.pullback)**2.12:(s.t<FULL_FOREST?s.zoom:1);
@@ -71,22 +76,31 @@ function renderShot(s,w,h,intro){
    if(rim>.03)result={lum:clamp(result.lum+.30*rim),hue:'ivory',mat:'digits'};
    if(s.mark>.002&&e?.pupilHole>.14&&mix<.59){
     const bu=u-s.gazeX,bv=(v-s.gazeY)/yScale;
-    if(Math.abs(bu)<.28&&Math.abs(bv)<.23){
-     const cut=engraving(bu/1.36,bv/1.29,Math.max(.011,footprint*.51),.64);
-     const seal=(.75*cut.core+.34*cut.edge+.27*cut.inner+.16*cut.etch)*s.mark*e.pupilHole;
-     const glow=.182*Math.exp(-((bu/.11)**2+(bv/.117)**2))*s.mark*e.pupilHole;
+    if(Math.abs(bu)<.29&&Math.abs(bv)<.27){
+     const focus=smooth(18.02,18.45,s.t);
+     const px=bu/(1.40+.16*focus), py=(bv-.022*focus)/(1.30+.16*focus);
+     const cut=engraving(px,py,Math.max(.010,footprint*.45),.78);
+     const radial=Math.atan2(py,px), radius=Math.hypot(px,py), pitch=Math.max(footprint*.46,.006);
+     const brokenHalo=Math.exp(-(((radius-.110)/pitch)**2))*(.11+.38*smooth(.25,.80,Math.cos(3*radial-.3)))*focus;
+     const seal=(.79*cut.core+.43*cut.edge+.19*cut.inner+.16*cut.etch+brokenHalo)*s.mark*e.pupilHole;
+     const glow=.129*Math.exp(-((bu/.14)**2+(bv/.132)**2))*s.mark*e.pupilHole;
      if(seal+glow>.052){
-      result={lum:Math.max(result.lum*.84,.86*seal+glow),hue:seal>.61?'sealhot':'seal',mat:'masonry',wash:.32*seal+.51*glow};
+      result={lum:Math.max(result.lum*.85,.87*seal+glow),hue:seal>.63?'sealhot':'seal',mat:'masonry',wash:.29*seal+.37*glow};
      }
     }
    }
-   if(!intro&&s.t>17.94&&s.t<18.61&&e?.inner>.40&&mix<.12){
-    const dx=u-(s.gazeX+.245),dy=v/yScale-(s.gazeY/yScale-.166);
-    const stroke=Math.max(.011,footprint*.40);
-    const shape=Math.max((1-smooth(stroke,stroke+.011,Math.abs(dx)))*(1-smooth(.053,.067,Math.abs(dy))),
-      (1-smooth(stroke,stroke+.011,Math.abs(dy+.022)))*(1-smooth(.035,.049,Math.abs(dx))));
-    const reflect=shape*smooth(17.94,18.10,s.t)*(1-smooth(18.39,18.61,s.t))*e.inner;
-    if(reflect>.035)result={lum:Math.max(result.lum*.82,.86*reflect),hue:'ivory',mat:'masonry',wash:.38*reflect};
+   if(!intro&&s.t>17.94&&s.t<18.88&&e?.inner>.40&&mix<.12){
+    const approach=smooth(18.06,18.53,s.t);
+    const dx=u-(s.gazeX+lerp(.184,.014,approach)),dy=v/yScale-(s.gazeY/yScale-lerp(.118,.091,approach));
+    const vertical=lerp(.066,.094,approach),horizontal=lerp(.042,.063,approach);
+    const stroke=Math.max(.012,footprint*.49);
+    const stem=(1-smooth(stroke,stroke+.013,Math.abs(dx)))*(1-smooth(vertical,vertical+.017,Math.abs(dy)));
+    const branch=(1-smooth(stroke,stroke+.013,Math.abs(dy+.024)))*(1-smooth(horizontal,horizontal+.014,Math.abs(dx)));
+    const reflect=Math.max(stem,branch)*smooth(17.94,18.10,s.t)*(1-smooth(18.58,18.88,s.t))*e.inner;
+    if(reflect>.037){
+     const inSeal=approach>.59&&e.pupilHole>.46;
+     result={lum:Math.max(result.lum*.82,.80*reflect),hue:inSeal&&reflect<.67?'sealhot':'ivory',mat:'masonry',wash:.29*reflect};
+    }
    }
    if(intro&&intro.handoff<1){
     const [upper,lower]=eyelids(u,s.aperture);
@@ -109,7 +123,8 @@ function renderShot(s,w,h,intro){
    }
    const hot=s.flash>.74&&result.lum>.50&&mix<.4;
    const tone=mix>.6?.82:.88;
-   c.paint(i,result.lum<.026?0:Math.pow(result.lum,tone)*1.18,result.hue,result.mat,grain,hot?(grain>.60?'0':grain>.34?'@':'#'):result.glyph,result.wash??0);
+   const fade=(s.fadeIn??1)*(s.darkness??1),br=result.lum*fade;
+   c.paint(i,br<.026?0:Math.pow(br,tone)*1.18,result.hue,result.mat,grain,hot?(grain>.60?'0':grain>.34?'@':'#'):result.glyph,(result.wash??0)*fade);
   }
  }
  if(fracture)paintFragments(c,s,z,ox,oy,xScale,yScale);

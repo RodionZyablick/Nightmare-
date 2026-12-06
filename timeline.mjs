@@ -61,7 +61,13 @@ export function timeline(seconds){
  const stress=beat(t,17.76,17.875,18.78,19.23);
  const blink1=.36*beat(t,18.706,18.752,18.765,18.833);
  const blink2=.57*beat(t,18.886,18.935,18.955,19.024);
- const closing=Math.max(earlyClose, blink1,blink2,beat(t,SHUT-.118,SHUT,21.18,21.91));
+ const strain=beat(t,SHUT-.35,SHUT-.065,SHUT+.02,SHUT+.65);
+ const closeHold=smooth(SHUT-.174,SHUT,t);
+ const closing=Math.max(earlyClose,blink1,blink2,closeHold);
+ const shut=closeHold>=.99999;
+ const tremor=beat(t,SHUT-.047,SHUT+.082,SHUT+.18,SHUT+1.89)*
+  (.66+.18*Math.sin(t*11.3)+.10*Math.sin(t*23.1));
+ const darkness=1-smooth(21.40,21.98,t);
  const gaze0=gaze(t), startledGaze=startled(t), [gx,gy,pupil]=startledGaze??gaze0;
  const shake=stress*(1-smooth(18.92,19.23,t));
  const gazeX=gx+.008*shake*Math.sin(67*t),gazeY=gy+.011*shake*Math.sin(91*t+.6);
@@ -72,6 +78,6 @@ export function timeline(seconds){
  const flash=.35*beat(t,5.88,6.00,6.06,6.16)+.30*beat(t,8.56,8.64,8.69,8.79)
    +.94*beat(t,8.985,9.029,9.055,9.121);
  const mark=beat(t,17.88,18.005,19.08,19.235);
- return {t,closing,stress,mark,aperture:.033+(1-closing)*(.975+.11*smooth(8.24,8.54,t)*(1-smooth(10.1,10.55,t))+.30*stress),
+ return {t,closing,stress,mark,strain,shut,tremor,darkness,aperture:.033+(1-closing)*(.975+.11*smooth(8.24,8.54,t)*(1-smooth(10.1,10.55,t))+.30*stress),
   gazeX,gazeY,pupil,zoom,pullback,flash,shake,cracked:t>=8.53&&t<FULL_FOREST};
 }
