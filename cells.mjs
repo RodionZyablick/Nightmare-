@@ -38,7 +38,7 @@ const codes=stops.flatMap(triple=>Array.from({length:steps},(_,i)=>{
   const t=i/(steps-1),lo=t<.47?0:1,k=t<.47?t/.47:(t-.47)/.53;
   return '\x1b[38;2;'+triple[lo].map((v,j)=>Math.round(lerp(v,triple[lo+1][j],k))).join(';')+'m';
 }));
-const tonal={silhouette:'..:;:+vvi|',shoreline:'..:_,;--=_',masonry:'.:i]|O0#0',lake:'..:,-=_==~',branch:'..:;i|||/',spires:'..:;i+|x0@*',floor:'..:;i+xx0#',mist:'..::...:::;;i',pine:'.:;i:;+vVY#',trunk:'..:;i||/|',water:'.:,::--==_',ring:'..:--==++',pane:'.::;i+*+#',bank:'.,:;::=+*#',brow:'..:;:;i==*',lash:'...;iv/|#',sky:'...::::;;i',spray:'..:;i||*#'};
+const tonal={bone:'..:;i|+=O#',silhouette:'..:;:+vvi|',shoreline:'..:_,;--=_',masonry:'.:i]|O0#0',lake:'..:,-=_==~',branch:'..:;i|||/',spires:'..:;i+|x0@*',floor:'..:;i+xx0#',mist:'..::...:::;;i',pine:'.:;i:;+vVY#',trunk:'..:;i||/|',water:'.:,::--==_',ring:'..:--==++',pane:'.::;i+*+#',bank:'.,:;::=+*#',brow:'..:;:;i==*',lash:'...;iv/|#',sky:'...::::;;i',spray:'..:;i||*#'};
 const alphabet={ink:'.,:',digits:'00000011000100@%01001',skin:'.:;i012356',wood:'.:;i01256789',air:'..:012345',glass:'/\\<+X77#01',rim:'01235789'};
 export class Cells{
   constructor(columns,rows){

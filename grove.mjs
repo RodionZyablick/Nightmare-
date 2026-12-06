@@ -1,4 +1,5 @@
 import {clamp,hash,lerp,smooth} from './field.mjs';
+import {pondGeometry,pondPixel,pondRipple,LIGHTNING,SINK} from './pond.mjs';
 const bell=(v,w)=>Math.exp(-((v/w)**2));
 const band=(v,a,b,w)=>smooth(a-w,a+w,v)*(1-smooth(b-w,b+w,v));
 const segment=(x,y,ax,ay,bx,by)=>{
@@ -14,24 +15,38 @@ export function brand(x,y,w){
  for(const line of mark)d=Math.min(d,segment(x,y,...line));
  return 1-smooth(w*.45,w*1.45,d);
 }
+// Isolate the same diagonal for the prologue; the rest of the mark stays hidden.
+export function brandScar(x,y,w){
+ return 1-smooth(w*.45,w*1.45,segment(x,y,...mark.at(-1)));
+}
+export function engraving(x,y,w,light){
+ const a=brand(x,y,w), lip=brand(x+.006,y-.006,w*.66);
+ const r=Math.hypot(x,y);
+ const chipped=(.52+.48*Math.sin(Math.atan2(y,x)*9+.68));
+ const etched=bell(r-.093,Math.max(.004,w*.41))*chipped
+   *(1-smooth(.79,1,Math.abs(Math.sin(Math.atan2(y,x)*4))));
+ const inner=brand(x*.98-.003,y+.003,w*.43);
+ return {core:a,edge:light*lip,etch:etched,inner};
+}
 const distant=[[-1.09,.38,.19],[-.81,.63,.22],[-.53,.42,.16],[-.32,.34,.12],[-.09,.35,.12],[.13,.30,.13],
  [.47,.38,.15],[.62,.51,.20],[.85,.60,.22],[1.10,.61,.24]];
 const near=[
  [-.89,.94,.100,-.185,.14],[-.65,.81,.043,-.130,.10], [.77,.89,.055,.105,.14],[.98,1.07,.14,.23,.22],
 ];
+export const POND_FLASH=16.25, POND_BREATH=17.38;
 export function grovePhase(t){
  return {mix:smooth(9.05,10.15,t),
-  approach:smooth(10.68,17.32,t),reach:smooth(15.42,17.58,t),
-  stone:smooth(10.76,12.11,t),
-  brand:smooth(13.07,14.12,t),moonlight:smooth(10.05,11.45,t),
-  recoil:smooth(17.55,17.75,t)};
+  approach:smooth(10.68,17.32,t),reach:smooth(15.42,17.45,t),
+  stone:smooth(10.76,12.11,t),brand:smooth(13.07,14.12,t),moonlight:smooth(10.05,11.45,t),
+  recoil:smooth(SINK+.03,17.677,t)};
 }
 export function groveView(c,s){
  const phase=grovePhase(s.t),{approach:a,reach:k,recoil:r}=phase;
  const vFit=clamp(c.halfY/.677,.9,1.32);
- return {...phase,t:s.t,vFit,step:Math.min(.044,Math.max(c.step,c.stepY*.45/vFit)),
-   x:.33-.20*a+.032*r,base:.119+.064*a-.025*k+.014*r,
-   zoom:.58+.50*a+.052*k+.05*r,pond:.417+.058*k-.023*r,
+ const flare=smooth(POND_FLASH-.085,POND_FLASH,s.t)*(1-smooth(POND_FLASH+.050,POND_FLASH+.35,s.t));
+ return {...phase,mesh:pondGeometry(s.t),flare,lightning:smooth(LIGHTNING-.009,LIGHTNING,s.t)*(1-smooth(LIGHTNING+.032,LIGHTNING+.133,s.t)),redWater:smooth(LIGHTNING-.012,LIGHTNING+.17,s.t)*(1-smooth(17.58,17.72,s.t)),reveal:smooth(LIGHTNING-.006,LIGHTNING+.068,s.t)*(1-smooth(17.42,17.69,s.t)),t:s.t,vFit,step:Math.min(.044,Math.max(c.step,c.stepY*.45/vFit)),
+   x:.33-.20*a+.095*r,base:.119+.064*a-.025*k+.042*r,
+   zoom:.58+.50*a+.052*k-.39*r,pond:.417+.058*k-.054*r,
    left:-.013-.140*a+.032*r,moon:-.483-.059*a,moonY:-.418+.034*a};
 }
 export function lunarLight(x,y,v){
@@ -126,6 +141,119 @@ function foreground(x,y,v){
  }
  return result;
 }
+function pondFigure(x,y,v,pool){
+ const mesh=v.mesh,flare=v.flare;
+ if(mesh.dark<.002&&flare<.002)return null;
+ const dx=x-(v.x-.241),dy=y-(v.pond-.053),w=v.step;
+ if(Math.abs(dx)>.91||dy<-.75||dy>.24)return null;
+ const sym=engraving((dx-.145)/.81,dy/.67,Math.max(.013,w*.61),.5);
+ const flash=(sym.core+.30*sym.edge+.17*sym.etch)*flare*pool;
+ const glow=.43*flare*bell(dx-.145,.15)*bell(dy,.12)*pool;
+ const active=pondPixel(dx,dy,mesh,w);
+ const {water,maroon}=pondRipple(dx,dy,mesh,w);
+ const haze=mesh.dark*bell(dy-.001,.085)*bell(dx-.030,.64)*(.62+.18*Math.sin(dx*10+v.t*2));
+ const bleed=maroon*pool;
+ const drown=smooth(17.44,17.65,v.t)*(1-smooth(17.67,17.72,v.t));
+ return {flash,glow,active,water:pool*water,bleed,haze,drown};
+}
+const boltPath=[[-.78,-.7],[-.66,-.56],[-.72,-.54],[-.54,-.41],[-.58,-.40],[-.47,-.28],[-.49,-.24],[-.40,-.16]];
+const jagged=[
+ [[-.94,-.41],[-.72,-.354],[-.60,-.371],[-.46,-.316]],
+ [[.06,-.46],[.29,-.394],[.43,-.413],[.55,-.35],[.76,-.373],[.85,-.338]],
+ [[.93,-.27],[.77,-.299],[.62,-.255],[.54,-.271]],
+];
+const hanging=[
+ {x:-.730,y:-.360,len:.214,side:-1},{x:-.528,y:-.364,len:.157,side:1},
+ {x:.422,y:-.412,len:.235,side:1},{x:.529,y:-.366,len:.160,side:-1}
+];
+const fragments=[
+ [[-.604,-.371],[-.610,-.294],[-.584,-.212],[-.603,-.144]],
+ [[.760,-.370],[.768,-.298],[.753,-.226],[.812,-.168]],
+ [[.149,-.352],[.153,-.286],[.122,-.211],[.161,-.155]],
+];
+const graves=[[-.385,.257,.157],[-.123,.236,.139],[.306,.288,.132],[.853,.242,.123]];
+const ward=[[-.564,.268,.312],[.615,.291,.394]];
+const bodies=[
+ [[-.821,.225],[-.752,.218],[-.698,.258],[-.630,.273],[-.602,.296]],
+ [[.729,.284],[.786,.266],[.836,.301],[.895,.289],[.937,.319]],
+];
+function pathDistance(x,y,points){
+ let best=Infinity;
+ for(let i=1;i<points.length;i++){
+  const [a,b]=points[i-1],[c,d]=points[i],u=c-a,w=d-b,p=clamp(((x-a)*u+(y-b)*w)/(u*u+w*w));
+  best=Math.min(best,Math.hypot(x-a-p*u,y-b-p*w));
+ }return best;
+}
+function nightmare(x,y,v){
+ const flash=v.lightning, after=v.redWater;
+ if(flash<.001&&after<.003)return null;
+ let cross=0,edgeCross=0,wardLight=0,wardReflection=0,branch=0,strands=0,edgeStrands=0,parts=0,edgePart=0,bolt=0;
+ const w=Math.max(v.step,.009);
+ if(y<.33&&y>-.59){
+  for(const [k,[cx,base,h]] of [...graves,...ward].entries()){
+   const q=y-base+h,dx=x-cx+(q-h)*.071;
+   const width=.018+h*.055,halfBar=h*.31,mid=h*.29;
+   const stem=1-smooth(width-w*.50,width+w*.32,Math.abs(dx));
+   const lintel=(1-smooth(width-w*.50,width+w*.27,Math.abs(q-mid)))*(1-smooth(halfBar-w*.44,halfBar+w*.48,Math.abs(dx)));
+   const shaft=stem*smooth(-w*.45,w*.47,q)*(1-smooth(h-w*.45,h+w*.38,q));
+   const foot=bell(q-h-.019,.027)*(1-smooth(width*2.1,width*2.8,Math.abs(dx)));
+   const rim=Math.max(shaft*bell(dx+width*.63,w*.55),lintel*bell(q-mid+width*.59,w*.56));
+   const edge=k===graves.length+1?1-.94*smooth(17.23,17.61,v.t):1;
+   cross=Math.max(cross,edge*shaft,edge*lintel,edge*foot*.83);
+   edgeCross=Math.max(edgeCross,rim*edge);
+   if(k>=graves.length)wardLight=Math.max(wardLight,edge*rim*(k===graves.length?1:.76));
+  }
+  for(const points of jagged)branch=Math.max(branch,1-smooth(.008,.026,pathDistance(x,y,points)));
+  if(v.reveal>.01){
+   for(const {x:ax,y:top,len,side} of hanging){
+    const q=(y-top)/len;
+    if(q<-.13||q>1.18||Math.abs(x-ax)>.13)continue;
+    // Both upper knots are fixed; wind displaces only the lower spans.
+    const wind=.012*Math.sin(v.t*3.1+ax*7)+.006*Math.sin(v.t*5.2+ax*9);
+    const drape=[[ax,top],[ax+.010*side,top+len*.14],[ax+.031*side+wind*.24,top+len*.48],
+     [ax+.046*side+wind*.66,top+len*.80],[ax+.016*side+wind,top+len],
+     [ax-.015*side+wind*.66,top+len*.88],[ax-.031*side+wind*.28,top+len*.56],
+     [ax-.038*side,top+len*.23],[ax-.043*side,top+len*.06]];
+    const d=pathDistance(x,y,drape);
+    const width=.015+.004*Math.sin(q*15+ax*9);
+    const shape=1-smooth(width*.66,width+w*.28,d);
+    const rim=(1-smooth(width*.12,width*.50,Math.abs(d-width*.51)))*shape;
+    strands=Math.max(strands,shape);
+    edgeStrands=Math.max(edgeStrands,rim*(.55+.45*Math.sin(q*17+1.2)**2));
+   }
+   for(const [anchor,joint,knee,end] of fragments){
+    if(Math.abs(x-anchor[0])>.20||y<anchor[1]||y>end[1]+.09)continue;
+    const sway=Math.sin(v.t*3.8+anchor[0]*7)*.016;
+    const kneeLive=[knee[0]+sway*.74,knee[1]],endLive=[end[0]+sway,end[1]];
+    const section1=pathDistance(x,y,[joint,kneeLive]),section2=pathDistance(x,y,[kneeLive,endLive]);
+    const stump=Math.hypot((x-joint[0])*.75,(y-joint[1])*1.46);
+    const toe=pathDistance(x,y,[endLive,[endLive[0]+.054,endLive[1]+.022]]);
+    const cord=1-smooth(.004,.013,pathDistance(x,y,[anchor,joint]));
+    parts=Math.max(parts,cord*.84,1-smooth(.019,.028,section1),1-smooth(.014,.025,section2),1-smooth(.012,.022,toe));
+    edgePart=Math.max(edgePart,(1-smooth(.011,.021,stump))*.85,(1-smooth(.006,.014,toe))*.48);
+    const side=.013*Math.sign(end[0]-knee[0]);
+    edgePart=Math.max(edgePart,.46*(1-smooth(.007,.013,pathDistance(x+side,y,[joint,kneeLive,endLive]))));
+   }
+   for(const points of bodies){
+    if(y<.18||y>.345)continue;
+    const d=pathDistance(x,y,points);
+    parts=Math.max(parts,.80*(1-smooth(.014,.031,d)));
+    edgePart=Math.max(edgePart,.43*(1-smooth(.005,.018,pathDistance(x,y+.013,points))));
+   }
+  }
+ }
+ if(after>.03&&y>.31&&y<.58&&Math.abs(x-.595)<.17){
+  const fy=y-.350, q=x-.609-.024*Math.sin(fy*86-v.t*5), resp=smooth(17.20,17.43,v.t)*(1-smooth(17.57,17.68,v.t));
+  const vertical=(1-smooth(.012,.030,Math.abs(q)))*smooth(0,.028,fy)*(1-smooth(.15,.19,fy));
+  const horizontal=(1-smooth(.012,.025,Math.abs(fy-.127)))*(1-smooth(.054,.078,Math.abs(q)));
+  wardReflection=resp*Math.max(vertical,horizontal);
+ }
+ if(flash>.009&&y<-.11&&x<-.30){
+  const d=pathDistance(x,y,boltPath);
+  bolt=flash*(.83*bell(d,.013)+.19*bell(d,.051));
+ }
+ return {flash,after,cross,edgeCross,wardLight,wardReflection,branch,strands,edgeStrands,parts,edgePart,bolt};
+}
 export function grovePixel(x,y0,source,v,g){
  const y=y0/v.vFit,t=v.t,w=v.step,z=v.zoom;
  const bg=woodland(x,y,t,v,source);
@@ -154,14 +282,16 @@ export function grovePixel(x,y0,source,v,g){
  // hang over an occluder or the empty opening between the piers.
  const mx=(u+.008)/.87,my=(vh-.455)/1.02;
  if(stone&&v.brand>.001&&Math.abs(mx)<.19&&Math.abs(my)<.17){
-  const red=brand(mx,my,Math.max(.013,w/z*.57))*v.brand;
-  const soft=.17*bell(mx,.103)*bell(my,.082)*v.brand;
+  const cut=engraving(mx,my,Math.max(.011,w/z*.51),.62);
+  const gain=.89+.18*v.flare;
+  const red=(.72*cut.core+.25*cut.edge+.20*cut.inner+.16*cut.etch)*v.brand*gain;
+  const soft=(.24*bell(mx,.133)*bell(my,.104)+.12*bell(mx+.028,.081)*bell(my-.013,.076))*v.brand*gain;
   if(red+soft>.07){
    lum=Math.max(lum*.70,.91*red+soft);
-   hue=red>.70?'sealhot':'seal';mat='masonry';wash=.36*red+.40*soft;
+   hue=red>.53?'sealhot':'seal';mat='masonry';wash=.40*red+.48*soft;
   }
  }
- const pondX=v.x-.036, pondY=v.pond, width=.92+.17*v.approach, height=.225+.052*v.reach;
+ const pondX=v.x-.036, pondY=v.pond, width=.92+.17*v.approach, height=.225+.052*v.reach-.073*v.recoil;
  const bx=(x-pondX)/width, by=(y-pondY)/height;
  const shore=Math.hypot(bx,by+.021*Math.cos(18*x)+.024*Math.sin(27*x));
  const pool=(1-smooth(.94,1.02,shore))*smooth(11.67,13.12,t);
@@ -186,6 +316,72 @@ export function grovePixel(x,y0,source,v,g){
   hue=reflectedRed>.046?'seal':shoreLight>.085?'silver':'night';
   mat=shoreLight>.092?'shoreline':'lake';
   lum=clamp(lum+reflectedRed);wash=.67*lum+.23*reflectedRed;
+ }
+ const shadow=nightmare(x,y,v);
+ if(shadow){
+  const {flash,after,cross,edgeCross,wardLight,wardReflection,branch,strands,edgeStrands,parts,edgePart,bolt}=shadow;
+  if(flash>.006){
+   const aura=flash*(.21*bell(y+.24,.45)+.23*bell(x+.59,.45));
+   lum+=aura;wash+=aura*.44;
+   if(lum>.24)hue='moon';
+  }
+  if(pool>.025&&after>.01){
+   const stain=pool*after,currents=.71+.29*Math.sin(8*x+39*y+5*t);
+   lum=lerp(lum,.17+.22*currents+.14*flash,stain*.89);
+   wash=lerp(wash,(.18+.24*currents+.12*flash),stain*.84);
+   if(stain>.16){hue=flash>.38?'sealhot':'seal';mat='water';}
+  }
+  const darkness=Math.max(.29*v.reveal,flash);
+  const objects=Math.max(branch*.74,cross*.82,parts*.95);
+  if(objects>.043){
+   const a=objects*darkness;
+   lum=lerp(lum,.024,a*.92);wash*=1-a*.93;
+   if(a>.17){hue='night';mat='silhouette';}
+  }
+  const crossLight=cross*(.17*v.reveal+.073*flash)+edgeCross*(.48*v.reveal+.25*flash)+wardLight*.19*v.reveal;
+  if(crossLight>.06){
+   lum=Math.max(lum*.87,crossLight);wash=Math.max(wash*.82,crossLight*.41);
+   hue='ivory';mat='masonry';
+  }
+  if(strands>.10){
+   const wet=strands*Math.max(.90*v.reveal,flash);
+   const ridge=edgeStrands*Math.max(.72*v.reveal,flash);
+   lum=lerp(lum,.21+.18*flash,wet)+.48*ridge;wash*=1-.39*wet;
+   if(wet>.16){hue=ridge>.35?'sealhot':'seal';mat='bone';}
+  }
+  const exposed=edgePart*Math.max(.84*v.reveal,flash);
+  if(exposed>.04){
+   lum=Math.max(lum,.59*exposed);wash+=.17*exposed;
+   hue='ivory';mat='bone';
+  }
+  if(wardReflection>.04&&pool>.10){lum=Math.max(lum,.60*wardReflection);wash+=.25*wardReflection;hue='ivory';mat='water';}
+  if(bolt>.045){lum=Math.max(lum,bolt);wash+=.31*bolt;hue='moon';mat='masonry';}
+ }
+ const figure=pondFigure(x,y,v,pool);
+ if(figure){
+  const {flash,glow,active,water,bleed,haze,drown}=figure;
+  if(haze>.015){
+   lum=lerp(lum,.07+.21*lum,.67*haze);wash*=1-.53*haze;
+  }
+  if(water>.024){lum+=water*.70;wash+=water*.25;hue='silver';mat='water';}
+  if(bleed>.024){
+   lum=lerp(lum,.14+bleed*.7,clamp(bleed*4));wash+=bleed*.45;hue='seal';mat='water';
+  }
+  if(flash+glow>.024){
+   lum=Math.max(lum,.93*flash+glow);hue=flash>.45?'sealhot':'seal';
+   mat='masonry';wash=Math.max(wash*.85,flash*.44+glow*.61);
+  }
+  if(active){
+   const {hit,droplet,redDrop}=active;
+   if(hit){
+    const strength=hit.alpha*(1-.65*drown)*(1-.23*haze), value=hit.lum+glow*.14;
+    lum=lerp(lum,value,strength);wash=lerp(wash,value*.45,strength*.92);
+    hue=hit.material==='bone'||hit.material==='fragment'?'ivory':hit.material==='mud'?'silver':hit.spec>.4?'sealhot':'seal';
+    mat=hit.material==='bone'||hit.material==='fragment'?'bone':'branch';
+   }
+   if(droplet>.048){lum+=droplet*.69;wash+=droplet*.22;hue='silver';mat='water';}
+   if(redDrop>.065){lum=Math.max(lum,redDrop*.96);wash+=redDrop*.24;hue='seal';mat='water';}
+  }
  }
  const trunk=foreground(x,y,v);
  if(trunk&&trunk.form>.16){

@@ -1,5 +1,5 @@
 import { performance } from 'node:perf_hooks';
-import { render } from './scene.mjs';
+import { renderPlayback } from './scene.mjs';
 import { createAudio } from './audio.mjs';
 
 const ESC = '\x1b';
@@ -42,7 +42,7 @@ function play(input, output) {
     const now = firstFrameTime ?? performance.now();
     const elapsed = ((pausedAt ?? now) - started) / 1000;
     if (pausedAt === undefined) audio?.advance(elapsed);
-    const frame = render(elapsed, output.columns || 80, output.rows || 24);
+    const frame = renderPlayback(elapsed, output.columns || 80, output.rows || 24);
     const buffer = prefix + frame.ansi();
     prefix = '';
     waiting = !output.write(buffer);
@@ -106,7 +106,7 @@ if (process.argv.includes('--help')) {
     process.stderr.write('Usage: node run.mjs --frame SECONDS [COLUMNS ROWS]\n');
     process.exitCode = 1;
   } else {
-    process.stdout.write(render(Number(seconds), ...dimensions).ansi() + ESC + '[0m');
+    process.stdout.write(renderPlayback(Number(seconds), ...dimensions).ansi() + ESC + '[0m');
   }
 } else if (process.stdin.isTTY && process.stdout.isTTY) {
   play(process.stdin, process.stdout);

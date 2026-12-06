@@ -1,5 +1,26 @@
 import { clamp,smooth } from './field.mjs';
 export const DURATION=22;
+export const PROLOGUE=2.2;
+export const POND_EXTENSION=2.55;
+export const BODY_RUNTIME=DURATION+POND_EXTENSION;
+export const FIRST_PASS=PROLOGUE+BODY_RUNTIME;
+export function sceneTime(bodySeconds){
+ return bodySeconds-POND_EXTENSION*smooth(15.02,19.85,bodySeconds);
+}
+export function bodyTime(sceneSeconds){
+ if(sceneSeconds<=15.02)return sceneSeconds;
+ if(sceneSeconds>=19.85-POND_EXTENSION)return sceneSeconds+POND_EXTENSION;
+ let lo=sceneSeconds,hi=sceneSeconds+POND_EXTENSION;
+ for(let i=0;i<32;i++){const mid=(lo+hi)/2;if(sceneTime(mid)<sceneSeconds)lo=mid;else hi=mid;}
+ return (lo+hi)/2;
+}
+// The prologue plays on launch/restart, not between the existing seamless scene loops.
+export function playbackPosition(seconds){
+ const t=Math.max(0,seconds);
+ if(t<FIRST_PASS)return {cycle:0,offset:t};
+ const after=t-FIRST_PASS, turn=Math.floor(after/BODY_RUNTIME);
+ return {cycle:1+turn,offset:PROLOGUE+after-turn*BODY_RUNTIME};
+}
 export const RUPTURE=272/30, RECOIL=17.69, FULL_FOREST=317/30, RETURN_END=17.94, SHUT=19.25;
 function beat(t,a,b,c,d){return smooth(a,b,t)*(1-smooth(c,d,t));}
 const g=[

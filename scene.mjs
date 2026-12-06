@@ -1,8 +1,8 @@
 import {Cells} from './cells.mjs';
 import {clamp,hash,lerp,smooth} from './field.mjs';
-import {timeline,RUPTURE,RECOIL,FULL_FOREST,RETURN_END} from './timeline.mjs';
-import {eye,pupilRadius} from './eye.mjs';
-import {brand,groveView,grovePixel} from './grove.mjs';
+import {timeline,RUPTURE,RECOIL,FULL_FOREST,RETURN_END,PROLOGUE,playbackPosition,sceneTime} from './timeline.mjs';
+import {eye,eyelids,pupilRadius} from './eye.mjs';
+import {engraving,brandScar,groveView,grovePixel} from './grove.mjs';
 import {crack,prepareFracture,paintFragments} from './fracture.mjs';
 
 const vertices=[[-1.02,-.26],[-.66,-.56],[-.71,-.99],[.03,-.61],[.62,-.82],[.92,.12],[1.00,.45],[.42,.92],[.04,.58],[-.38,.87],[-.68,.70]];
@@ -24,8 +24,19 @@ export function portal(x,y,s){
  const open=smooth(RUPTURE,RUPTURE+.095,s.t);
  return apertureDistance(x,y,s,open*(pupilRadius(s)+.168*smooth(RUPTURE+.025,9.53,s.t)));
 }
-export function render(seconds,w,h){
- const s=timeline(seconds),c=new Cells(w,h);
+export function render(seconds,w,h){return renderShot(timeline(seconds),w,h);}
+export function renderPlayback(seconds,w,h){
+ const {offset}=playbackPosition(seconds);
+ if(offset>=PROLOGUE)return render(sceneTime(offset-PROLOGUE),w,h);
+ const t=offset, s=timeline(0);
+ const spread=smooth(.22,1.26,t), open=smooth(1.18,1.88,t);
+ s.aperture=lerp(.033,s.aperture,open);
+ s.closing=1-open;
+ return renderShot(s,w,h,{spread,open,t,light:smooth(.64,2.05,t),handoff:smooth(1.82,2.12,t)});
+}
+function renderShot(s,w,h,intro){
+ const c=new Cells(w,h);
+ if(intro&&intro.spread===0)return c;
  const entering=s.t>=RUPTURE&&s.t<FULL_FOREST,inside=s.t>=FULL_FOREST&&s.t<RECOIL,returning=s.t>=RECOIL&&s.t<RETURN_END;
  const grove=entering||inside||returning?groveView(c,s):null;
  const z=returning?1+Math.max(13,c.halfY*7.5)*(1-s.pullback)**2.12:(s.t<FULL_FOREST?s.zoom:1);
@@ -61,11 +72,39 @@ export function render(seconds,w,h){
    if(s.mark>.002&&e?.pupilHole>.14&&mix<.59){
     const bu=u-s.gazeX,bv=(v-s.gazeY)/yScale;
     if(Math.abs(bu)<.28&&Math.abs(bv)<.23){
-     const seal=brand(bu/1.36,bv/1.29,Math.max(.012,footprint*.54))*s.mark*e.pupilHole;
-     const glow=.137*Math.exp(-((bu/.11)**2+(bv/.117)**2))*s.mark*e.pupilHole;
+     const cut=engraving(bu/1.36,bv/1.29,Math.max(.011,footprint*.51),.64);
+     const seal=(.75*cut.core+.34*cut.edge+.27*cut.inner+.16*cut.etch)*s.mark*e.pupilHole;
+     const glow=.182*Math.exp(-((bu/.11)**2+(bv/.117)**2))*s.mark*e.pupilHole;
      if(seal+glow>.052){
       result={lum:Math.max(result.lum*.84,.86*seal+glow),hue:seal>.61?'sealhot':'seal',mat:'masonry',wash:.32*seal+.51*glow};
      }
+    }
+   }
+   if(!intro&&s.t>17.94&&s.t<18.61&&e?.inner>.40&&mix<.12){
+    const dx=u-(s.gazeX+.245),dy=v/yScale-(s.gazeY/yScale-.166);
+    const stroke=Math.max(.011,footprint*.40);
+    const shape=Math.max((1-smooth(stroke,stroke+.011,Math.abs(dx)))*(1-smooth(.053,.067,Math.abs(dy))),
+      (1-smooth(stroke,stroke+.011,Math.abs(dy+.022)))*(1-smooth(.035,.049,Math.abs(dx))));
+    const reflect=shape*smooth(17.94,18.10,s.t)*(1-smooth(18.39,18.61,s.t))*e.inner;
+    if(reflect>.035)result={lum:Math.max(result.lum*.82,.86*reflect),hue:'ivory',mat:'masonry',wash:.38*reflect};
+   }
+   if(intro&&intro.handoff<1){
+    const [upper,lower]=eyelids(u,s.aperture);
+    // A reflected light crawls over the shut lid, not a logo or a new scene.
+    const head=lerp(-.60,.64,intro.spread);
+    const taper=smooth(-.95,-.56,u)*(1-smooth(.63,1.01,u));
+    const reveal=smooth(head-.42,head-.02,u)*(1-smooth(head,head+.16,u));
+    const ridge=Math.exp(-(((v-(upper-.035))/Math.max(.016,footprint*.7))**2));
+    const glint=.74*ridge*taper*reveal*intro.spread*(1-intro.open);
+    const spill=Math.exp(-(((v-lower)/.22)**2))*taper*(.14+.86*reveal);
+    const lamp=lerp(intro.light*(.10+.24*spill+.64*intro.open),1,intro.handoff);
+    result={...result,lum:result.lum*lamp+glint,wash:(result.wash??0)*lamp+glint*.30,
+      hue:glint>.11?'lavender':result.hue,glyph:glint>.19?(grain>.52?'1':'.'):result.glyph};
+    if(Math.abs(u-.038)<.095&&Math.abs(v+.058)<.092){
+     const beat=smooth(.88,1.06,intro.t)*(1-smooth(1.29,1.55,intro.t));
+     const scar=beat*brandScar((u-.021)/1.35,(v+.069)/1.23,Math.max(.012,footprint*.57));
+     if(scar>.08)result={lum:Math.max(result.lum*.65,.67*scar),wash:.31*scar,
+        hue:scar>.63?'sealhot':'seal',mat:'masonry',glyph:scar>.63?'/':undefined};
     }
    }
    const hot=s.flash>.74&&result.lum>.50&&mix<.4;

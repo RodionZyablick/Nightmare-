@@ -94,19 +94,75 @@ for(const [w,h] of [[80,24],[160,45],[192,54]]){
  assert(count(render(18.36,w,h),.33,.73)>=3,'visible seal in the pupil');
  assert.equal(count(render(19.31,w,h),0,1),0);
 }
+const {BODY_RUNTIME,bodyTime,sceneTime}=await import('./timeline.mjs');
 const {RATE,synthesizeTracks}=await import('./audio.mjs'),{mix,music,fx}=synthesizeTracks(true);
 for(const track of [mix,music,fx]){
  assert.equal(track.readUInt32LE(24),RATE);
  assert.equal(track.readUInt16LE(22),2);
- assert.equal(track.length,RATE*22*4+44);
+ assert.equal(track.length,Math.round(RATE*BODY_RUNTIME)*4+44);
  assert.equal(track.readInt16LE(44),0);
  assert.equal(track.readInt16LE(track.length-2),0);
 }
 function peak(wav,t0,t1){
- let peak=0;for(let i=44+Math.round(t0*RATE)*4;i<44+Math.round(t1*RATE)*4;i+=2)peak=Math.max(peak,Math.abs(wav.readInt16LE(i)));
+ let peak=0;for(let i=44+Math.round(bodyTime(t0)*RATE)*4;i<44+Math.round(bodyTime(t1)*RATE)*4;i+=2)peak=Math.max(peak,Math.abs(wav.readInt16LE(i)));
  return peak/32767;
 }
 assert(peak(fx,9.06,9.19)>.15 && peak(fx,17.7,18.1)>.10 && peak(fx,3,6)===0);
 assert(peak(music,1,7)>.14 && peak(mix,0,22)<.85);
 assert(mix.equals(synthesizeTracks().mix));
-console.log('PASS: crescent, arch and water reflections, sharp recoil, saccades and split blinks, pupil mark, deterministic 22-second stereo music and effects');
+console.log('PASS: crescent, arch and water reflections, sharp recoil, saccades and split blinks, pupil mark, deterministic stereo music and effects');
+
+const {renderPlayback}=await import('./scene.mjs');
+const {PROLOGUE,FIRST_PASS,playbackPosition}=await import('./timeline.mjs');
+const {synthesizePlayback}=await import('./audio.mjs');
+for(const [w,h] of [[48,15],[80,24],[160,45],[192,54]]){
+ const first=renderPlayback(0,w,h), slit=renderPlayback(.85,w,h);
+ const full=render(0,w,h);
+ const mark=renderPlayback(1.12,w,h), hasRed=f=>f.glyphs.some((g,i)=>g&&[17,18].includes(Math.floor(f.colors[i]/LIGHT_STEPS)));
+ assert(hasRed(mark)&&!hasRed(slit)&&!hasRed(renderPlayback(1.65,w,h)),'matching scar is a brief reveal');
+ const amount=c=>c.glyphs.filter(g=>g).length;
+ assert.equal(amount(first),0);
+ assert(amount(slit)>0&&amount(slit)<amount(full)*.48);
+ assert(delta(renderPlayback(2.17,w,h),full)<.006,'prologue flows into original opening');
+ assert.equal(renderPlayback(PROLOGUE,w,h).ansi(),full.ansi());
+ assert.equal(renderPlayback(FIRST_PASS,w,h).ansi(),full.ansi());
+ assert.equal(renderPlayback(FIRST_PASS+2.72,w,h).ansi(),render(2.72,w,h).ansi());
+ assert(delta(renderPlayback(FIRST_PASS-.0001,w,h),renderPlayback(FIRST_PASS+.0001,w,h))<.09);
+}
+assert.deepEqual(playbackPosition(0),{cycle:0,offset:0});
+assert.equal(playbackPosition(FIRST_PASS).cycle,1);
+const intro=synthesizePlayback(true), introSamples=Math.round(PROLOGUE*RATE)*4;
+for(const [k,base] of Object.entries({mix,music,fx})){
+ assert.equal(intro[k].length,44+Math.round(FIRST_PASS*RATE)*4);
+ assert(intro[k].subarray(44+introSamples).equals(base.subarray(44)),'original waveform must be unchanged');
+}
+assert(peak(intro.mix,0,.25)===0&&peak(intro.mix,.5,2.1)>.045&&peak(intro.mix,2.19,2.20)<.001);
+console.log('PASS: once-only prologue, black-to-lid-to-open progression, original loop, preserved main-scene audio and quiet stereo opening');
+
+const {pondState,pondGeometry,pondPixel,pondRipple,SURGE_START,LIGHTNING,SINK,WATER_CUT}=await import('./pond.mjs');
+assert(pondGeometry(15.94).strokes.length===0,'no figure before the surge');
+assert(pondGeometry(WATER_CUT+.02).strokes.length===0,'surface closes and leaves no hands suspended');
+assert(pondState(SURGE_START+.2).hands.filter(h=>h.lift>.13).length===1,'staggered first hand');
+assert(pondState(17.19).hands.filter(h=>h.lift>.13).length>=5,'at least five hands emerging independently');
+assert(pondState(17.51).hands.filter(h=>h.lift>.13).length===7,'seven fully separate origins');
+assert(pondState(SINK+.08).hands[0].lift<pondState(SINK-.02).hands[0].lift,'water drags down the hands');
+const mesh=pondGeometry(17.44);
+const materials=new Set(mesh.strokes.map(x=>x.material));
+assert.deepEqual([...materials].sort(),['bone','flesh','fragment','mud','tendon']);
+assert(mesh.drops.length>5);
+const visible=new Set();
+for(let j=0;j<55;j++)for(let i=0;i<145;i++){
+ const p=pondPixel(-.73+i*.010,-.46+j*.011,mesh,.010)?.hit;
+ if(p)visible.add(p.hand);
+}
+assert(visible.size>=6,'computable separation by depth and placement');
+assert(pondRipple(-.337,.045,pondGeometry(16.31),.010).maroon>.005);
+for(const [w,h] of [[80,24],[160,45],[192,54]]){
+ assert(delta(render(LIGHTNING-.027,w,h),render(LIGHTNING+.022,w,h))>.018,'storm reveals the other shore');
+ assert(delta(render(16.19,w,h),render(17.40,w,h))>.008,'activity reads in the terminal grid');
+}
+assert(peak(fx,16.27,16.52)>.049,'water splashes audible');
+assert(peak(fx,16.66,17.09)>.050,'distant simulated voices audible');
+assert(peak(fx,17.33,17.65)>.065,'layered wail and undertow audible');
+assert(peak(mix,15.89,17.71)<.38,'no sharp volume spike');
+console.log('PASS: seven disembodied hands, broken fingers, muddy flare, runoff, staggered emergence and submersion, distant original voices.');

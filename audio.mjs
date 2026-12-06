@@ -2,10 +2,12 @@ import {spawn} from 'node:child_process';
 import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {DURATION,RUPTURE,RECOIL,SHUT} from './timeline.mjs';
+import {DURATION,RUPTURE,RECOIL,SHUT,PROLOGUE,FIRST_PASS,playbackPosition,BODY_RUNTIME,sceneTime} from './timeline.mjs';
+import {POND_FLASH} from './grove.mjs';
+import {LIGHTNING} from './pond.mjs';
 import {clamp,smooth,TAU} from './field.mjs';
 export const RATE=24000;
-const nFrames=DURATION*RATE;
+const nFrames=Math.round(BODY_RUNTIME*RATE);
 const sin=(f,t)=>Math.sin(TAU*f*t);
 const midi=n=>440*2**((n-69)/12);
 const strip=(t,a,b,c,d)=>smooth(a,b,t)*(1-smooth(c,d,t));
@@ -20,11 +22,26 @@ const MOTIF=[
  [12.73,60,.043],[14.39,61,.076],[15.19,64,.053],[16.48,58,.055],
  [18.04,63,.045],[18.31,65,.036],[18.53,61,.034],[19.03,60,.037],[21.22,62,.039],
 ].map(([start,n,gain])=>({start,f:midi(n),gain}));
+const voicesKind=new Set(['moan','whimper','wail','sigh']);
 const CUES=[
  {at:8.64,len:.16,kind:'micro',gain:.042,pan:-.22},
  {at:RUPTURE,len:.72,kind:'crack',gain:.23,pan:.11},
  {at:9.14,len:.64,kind:'trail',gain:.093,pan:-.35},
  {at:13.90,len:1.17,kind:'water',gain:.054,pan:.31},
+ {at:POND_FLASH,len:.42,kind:'seal',gain:.146,pan:.08},
+ {at:15.90,len:1.48,kind:'bubbles',gain:.15,pan:-.20},
+ {at:16.18,len:.38,kind:'splash',gain:.15,pan:-.73},
+ {at:16.48,len:.49,kind:'splash',gain:.12,pan:.53},
+ {at:15.97,len:.81,kind:'sigh',gain:.052,pan:.57},
+ {at:16.45,len:1.28,kind:'moan',gain:.096,pan:-.66},
+ {at:16.81,len:.44,kind:'splash',gain:.11,pan:-.14},
+ {at:LIGHTNING+.035,len:.64,kind:'storm',gain:.15,pan:-.43},
+ {at:16.86,len:1.24,kind:'whimper',gain:.118,pan:.68},
+ {at:17.03,len:.89,kind:'sigh',gain:.052,pan:-.40},
+ {at:17.14,len:.39,kind:'splash',gain:.14,pan:.39},
+ {at:17.25,len:1.04,kind:'wail',gain:.114,pan:-.19},
+ {at:17.31,len:.27,kind:'splash',gain:.075,pan:.69},
+ {at:17.51,len:.36,kind:'undertow',gain:.13,pan:.05},
  {at:RECOIL-.10,len:.47,kind:'recoil',gain:.21,pan:0},
  {at:17.88,len:.56,kind:'breath',gain:.094,pan:.10},
  {at:18.042,len:.24,kind:'pulse',gain:.107,pan:-.11},
@@ -52,23 +69,55 @@ function effect(kind,t,len,n,mid,low){
   case 'crack': return hit*tail*(Math.exp(-t*58)*.74*b+.40*Math.exp(-t*16)*h
      +.64*Math.exp(-t*10)*sin(92-35*t,t)+Math.exp(-t*17)*.21*sin(1040-190*t,t));
   case 'micro': return hit*tail*Math.exp(-t*34)*(.6*h+.22*sin(1635-475*t,t));
+  case 'bubbles':{
+   let s=0;
+   for(const [at,f,d] of [[.005,99,.24],[.130,145,.29],[.300,91,.31],[.452,187,.19],[.515,101,.28],[.613,127,.20],[.811,79,.42],[1.06,110,.29],[1.21,87,.24]]){
+    const u=t-at;
+    if(u<0||u>d)continue;
+    const env=strip(u,0,.026,d*.43,d);
+    s+=env*(.52*sin(f-55*u,u)+.21*sin(1.42*f-60*u,u)+.63*low+.19*h);
+   }
+   return s;
+ }
+ case 'splash': return hit*tail*(Math.exp(-t*7.5)*(.55*h+.24*b+1.06*low)+.32*strip(t,.034,.069,.19,.28)*sin(159-183*t,t));
+ case 'storm': return hit*tail*(1.34*low*(.65+.35*sin(19,t))+Math.exp(-t*14)*.60*h+.29*Math.exp(-5*t)*sin(49-35*t,t));
+ case 'undertow': return Math.sin(Math.PI*t/len)**2*(1.2*low+.52*sin(64-72*t,t)+.42*h);
+ case 'sigh': {
+   const gate=strip(t,0,.13,len*.61,len), pulse=.42+.58*(.5+.5*sin(5.3,t));
+   return gate*pulse*(1.12*h+.40*low+.12*sin(184-61*t,t));
+ }
+ case 'moan': case 'whimper': case 'wail': {
+   // Formant synthesis: no recording of an actual person in distress.
+   const fn=(a)=>{
+    if(a<0||a>len*.95)return 0;
+    const high=kind==='whimper', peak=kind==='wail';
+    const bend=high?351+94*smooth(0,.15,a)-120*smooth(.14,.56,a):peak?176+165*smooth(0,.18,a)-143*smooth(.20,.49,a):103+33*smooth(0,.27,a)-30*smooth(.26,.81,a);
+    const phase=TAU*(bend*a)+.64*sin(high?6.1:4.35,a);
+    const formants=high?[.41,1,.32,.31,.15,.10]:peak?[.25,1,.58,.47,.22,.13]:[.63,.16,1,.32,.37,.12];
+    const harmonic=formants.reduce((s,q,i)=>s+q*Math.sin(phase*(i+1)+i*.73),0);
+    const env=strip(a,.008,.09,len*.55,len*.96)*(high?(.39+.61*(.5+.5*sin(4.4,a+.07))):1);
+    return env*(.38*harmonic+.26*h+.29*low);
+   };
+   return .68*fn(t)+.36*fn(t-(kind==='whimper'?.075:.117))+.22*fn(t-.197)+.13*fn(t-.289);
+ }
   case 'recoil': return Math.sin(Math.PI*t/len)**2*(.58*h+.40*low+.55*sin(123-116*t,t));
   case 'pulse': return hit*tail*(.79*Math.exp(-t*14)*sin(75-27*t,t)+.26*Math.exp(-t*34)*sin(112,t));
   case 'close': return hit*tail*Math.exp(-t*26)*(.64*sin(108-71*t,t)+.31*h);
+  case 'seal': return hit*tail*(.86*Math.exp(-t*15)*sin(126-36*t,t)+.40*Math.exp(-t*22)*h);
   case 'breath': return Math.sin(Math.PI*t/len)**2*(.94*h+.20*b);
   case 'water': return hit*tail*(.68*sin(208-95*t,t)*Math.exp(-4.6*t)+.16*sin(402,t)*Math.exp(-6.1*t));
   default: return hit*tail*Math.exp(-t*8)*(.38*h+.18*b+.17*sin(1109-180*t,t));
  }
 }
 export function synthesizeTracks(stems=false){
- const mix=wave(),music=stems?wave():null,fx=stems?wave():null;
+ const mix=wave(),music=stems?wave():null,fx=stems?wave():null,voices=stems?wave():null,foley=stems?wave():null;
  let seed=0x44011ddd,mid=0,low=0;
  for(let i=0;i<nFrames;i++){
-  const t=i/RATE;
+  const t=sceneTime(i/RATE);
   seed=(Math.imul(seed,1664525)+1013904223)>>>0;
   const n=seed/2147483648-1;mid+=.073*(n-mid);low+=.008*(n-low);
-  let l=0,r=0,left=0,right=0;
-  const hush=1-.87*strip(t,17.38,17.63,17.93,18.08);
+  let l=0,r=0,left=0,right=0,vl=0,vr=0;
+  const hush=(1-.87*strip(t,17.38,17.63,17.93,18.08))*(1-.71*strip(t,16.10,16.32,17.53,17.70));
   for(const {start,len,f} of NOTES){
    const a=t-start;if(a<0||a>=len)continue;
    const env=hush*strip(a,0,Math.min(.72,len*.25),len-.72,len);
@@ -91,13 +140,37 @@ export function synthesizeTracks(stems=false){
   for(const cue of CUES){
    const a=t-cue.at;if(a<0||a>=cue.len)continue;
    const e=cue.gain*effect(cue.kind,a,cue.len,n,mid,low);
-   left+=e*(.87-.32*cue.pan);right+=e*(.87+.32*cue.pan);
+   const el=e*(.87-.32*cue.pan),er=e*(.87+.32*cue.pan);
+   if(voicesKind.has(cue.kind)){
+    const echo=(d)=>a>d+.006?cue.gain*.32*effect(cue.kind,a-d,cue.len,n,mid,low):0;
+    vl+=el+echo(.105)*(1+.31*cue.pan);
+    vr+=er+echo(.156)*(1-.31*cue.pan);
+   }else{left+=el;right+=er;}
   }
   const fence=smooth(0,.05,t)*(1-smooth(DURATION-.12,DURATION,t));
-  if(stems){write(music,i,fence*l,fence*r);write(fx,i,fence*left,fence*right);}
-  write(mix,i,fence*(l+left),fence*(r+right));
+  if(stems){
+   write(music,i,fence*l,fence*r);write(fx,i,fence*(left+vl),fence*(right+vr));
+   write(voices,i,fence*vl,fence*vr);write(foley,i,fence*left,fence*right);
+  }
+  write(mix,i,fence*(l+left+vl),fence*(r+right+vr));
  }
- return {mix,music,fx};
+ return {mix,music,fx,voices,foley};
+}
+export function synthesizePlayback(stems=false){
+ const base=synthesizeTracks(stems), introFrames=Math.round(PROLOGUE*RATE);
+ const frames=introFrames+nFrames;
+ const tracks={mix:Buffer.alloc(44+frames*4),music:stems?Buffer.alloc(44+frames*4):null,fx:stems?Buffer.alloc(44+frames*4):null,voices:stems?Buffer.alloc(44+frames*4):null,foley:stems?Buffer.alloc(44+frames*4):null};
+ for(const [key,w] of Object.entries(tracks))if(w){header(frames).copy(w);base[key].copy(w,44+introFrames*4,44);}
+ for(let i=0;i<introFrames;i++){
+  const t=i/RATE, tone=strip(t,.32,.92,1.74,2.19);
+  const l=tone*(.047*sin(midi(38),t)+.025*sin(midi(50),t)+.012*sin(midi(57),t));
+  const r=tone*(.047*sin(midi(38),t)+.023*sin(midi(50)+.38,t)+.013*sin(midi(57)+.61,t));
+  const pulse=strip(t,1.20,1.33,1.63,1.96)*(.024*sin(52,t)+.013*sin(104,t));
+  const scar=strip(t,.93,1.05,1.24,1.46)*(.012*sin(152,t)+.006*sin(308,t));
+  write(tracks.mix,i,l+pulse+scar*.70,r+pulse+scar);
+  if(stems){write(tracks.music,i,l,r);write(tracks.fx,i,pulse+scar*.70,pulse+scar);write(tracks.foley,i,pulse+scar*.70,pulse+scar);}
+ }
+ return tracks;
 }
 const POWERSHELL="$ErrorActionPreference='Stop';$m=[System.IO.MemoryStream]::new();[Console]::OpenStandardInput().CopyTo($m);$m.Position=0;$p=[System.Media.SoundPlayer]::new($m);try{$p.Load();$p.PlaySync()}finally{$p.Dispose();$m.Dispose()}";
 function backends(){
@@ -107,7 +180,7 @@ function backends(){
  return [{command:'aplay',args:['-q','-']},{command:'paplay',args:[]},ff];
 }
 export function createAudio(){
- const wave=synthesizeTracks().mix,choices=backends();
+ const wave=synthesizePlayback().mix,choices=backends(),frames=Math.round(FIRST_PASS*RATE);
  let generation=0,cycle=-1,backend=0,elapsed=0,child=null,folder,closed=false,unavailable=false,timeout;
  function stop(){
   generation++;cycle=-1;clearTimeout(timeout);
@@ -117,9 +190,11 @@ export function createAudio(){
   if(closed||tag!==generation)return;
   if(index>=choices.length){unavailable=true;return;}
   const choice=choices[index];
-  const sample=Math.min(nFrames,Math.max(0,Math.floor((elapsed%DURATION+(Date.now()-startTime)/1000)*RATE)));
-  if(sample>=nFrames-10)return;
-  const length=nFrames-sample,buf=Buffer.concat([header(length),wave.subarray(44+sample*4)]);
+  const position=playbackPosition(elapsed+(Date.now()-startTime)/1000);
+  if(position.cycle!==cycle)return;
+  const sample=Math.min(frames,Math.max(0,Math.floor(position.offset*RATE)));
+  if(sample>=frames-10)return;
+  const length=frames-sample,buf=Buffer.concat([header(length),wave.subarray(44+sample*4)]);
   let args=choice.args;
   try{
    if(choice.file){
@@ -145,7 +220,7 @@ export function createAudio(){
  return {
   advance(now){
    if(closed||unavailable||!Number.isFinite(now)||now<0)return;
-   const n=Math.floor(now/DURATION);
+   const n=playbackPosition(now).cycle;
    if(cycle===n)return;
    stop();cycle=n;elapsed=now;launch(backend,generation,Date.now());
   },
